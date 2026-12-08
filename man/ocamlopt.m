@@ -599,6 +599,15 @@ Enforce the separation between types
 .BR string \ and\  bytes ,
 thereby making strings read-only. This is the default.
 .TP
+.BI \-set\-runtime\-default " setting=value"
+When linking an executable, override the default value for a runtime setting.
+The only currently supported setting is:
+
+.B standard_library_default
+Specifies the default location used by the executable to locate the Standard
+Library. By default, this is the absolute path to the Standard Library the
+compiler itself was configured with.
+.TP
 .B \-shared
 Build a plugin (usually .cmxs) that can be dynamically loaded with
 the
@@ -756,6 +765,19 @@ Generate position-independent machine code.  This is the default.
 .TP
 .B \-fno\-PIC
 Generate position-dependent machine code.
+
+.SH OPTIONS FOR THE POWER ARCHITECTURE
+
+The PowerPC code generator supports the following additional options:
+.TP
+.B \-flarge\-toc
+Enables the PowerPC large model allowing the TOC (table of contents) to be
+arbitrarily large.  This is the default since 4.11.
+.TP
+.B \-fsmall\-toc
+Enables the PowerPC small model allowing the TOC to be up to 64 kbytes per
+compilation unit.  Prior to 4.11 this was the default behaviour.
+\end{options}
 
 .SH OPTIONS FOR THE ARM ARCHITECTURE
 The ARM code generator supports the following additional options:
