@@ -778,10 +778,25 @@ build_os
 build_vendor
 build_cpu
 build
+runtime_search_target
+runtime_search
+suffixing
+native_runtime_id
+bytecode_runtime_id
+zinc_runtime_id_hi
+zinc_runtime_id_lo
+build_map_flags
+srcdir_abs_real
+srcdir_abs
+target_libdir_is_relative
+target_bindir
 ar_supports_response_files
 QS
+TARGET_LIBDIR
 ocaml_libdir
+TARGET_BINDIR
 ocaml_bindir
+ocaml_prefix
 compute_deps
 stdlib_manpages
 PACKLD
@@ -809,6 +824,7 @@ mkdll_exp
 mkdll
 rpath
 sharedlib_cflags
+asm_dwarf_version
 asm_cfi_supported
 AS
 endianness
@@ -821,6 +837,7 @@ ocamldoc
 build_ocamltex
 build_ocamldebug
 with_debugger
+as_is_cc
 as_has_debug_prefix_map
 cc_has_debug_prefix_map
 ocamltest_unix_include
@@ -846,8 +863,9 @@ natdynlink
 supports_shared_libraries
 mklib
 AR
+launch_method_target
+launch_method
 shebangscripts
-long_shebang
 flexlink_flags
 flexdll_dir
 bootstrapping_flexdll
@@ -857,6 +875,7 @@ ocamlc_cflags
 cclibs
 oc_exe_ldflags
 oc_dll_ldflags
+zstd_libs
 oc_ldflags
 oc_cppflags
 oc_cflags
@@ -892,7 +911,9 @@ ac_tool_prefix
 CSCFLAGS
 CSC
 DIFF_FLAGS
+ocaml_cv_cc_vendor
 CC
+OCAML_RELEASE_NUMBER
 OCAML_VERSION_SHORT
 OCAML_VERSION_EXTRA
 OCAML_VERSION_PATCHLEVEL
@@ -973,6 +994,8 @@ enable_flambda
 enable_flambda_invariants
 enable_cmm_invariants
 with_target_bindir
+with_target_sh
+with_additional_stublibsdir
 enable_reserved_header_bits
 enable_stdlib_manpages
 enable_warn_error
@@ -980,6 +1003,10 @@ enable_force_safe_string
 enable_flat_float_array
 enable_function_sections
 enable_mmap_map_stack
+with_relative_libdir
+enable_suffixing
+enable_runtime_search
+enable_runtime_search_target
 with_afl
 with_flexdll
 with_zstd
@@ -1672,6 +1699,13 @@ Optional Features:
   --disable-function-sections
                           do not emit each function in a separate section
   --enable-mmap-map-stack use mmap to allocate stacks instead of malloc
+  --enable-suffixing      enable suffixing of runtime executables and shared
+                          libraries
+  --enable-runtime-search allow the distribution's bytecode executables to
+                          search for ocamlrun
+  --enable-runtime-search-target
+                          allow bytecode executables produced by ocamlc to
+                          search for ocamlrun
   --enable-shared[=PKGS]  build shared libraries [default=yes]
   --enable-static[=PKGS]  build static libraries [default=yes]
   --enable-fast-install[=PKGS]
@@ -1682,7 +1716,15 @@ Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
   --without-PACKAGE       do not use PACKAGE (same as --with-PACKAGE=no)
   --with-odoc             build documentation with odoc
-  --with-target-bindir    location of binary programs on target system
+  --with-target-bindir    location of the runtime binaries on the target
+                          system
+  --with-target-sh        location of Posix sh on the target system
+  --with-additional-stublibsdir
+                          additional directory for searching for bytecode stub
+                          libraries
+  --with-relative-libdir  location of the Standard Library, specified relative
+                          to --bindir (if no argument is given to
+                          --with-relative-libdir, defaults to ../lib/ocaml)
   --with-afl              use the AFL fuzzer
   --with-flexdll          bootstrap FlexDLL from the given sources
   --without-zstd          disable compression of marshaled data
@@ -3251,6 +3293,12 @@ ocamltest_unix_impl="dummy"
 ocamltest_unix_name=""
 ocamltest_unix_path=""
 ocamltest_unix_include=""
+target_libdir_is_relative=false
+srcdir_abs=''
+srcdir_abs_real=''
+build_map_flags=''
+runtime_search=''
+runtime_search_target=''
 
 # Information about the package
 
@@ -3281,6 +3329,9 @@ OCAML_VERSION_EXTRA=
 
 OCAML_VERSION_SHORT=5.1
 
+OCAML_RELEASE_NUMBER=17
+
+
 
 
 
@@ -3288,6 +3339,9 @@ OCAML_VERSION_SHORT=5.1
 # Note: This is present for the flexdll bootstrap where it exposed as the old
 # TOOLPREF variable. It would be better if flexdll where updated to require
 # WINDRES instead.
+
+
+
 
 
 
@@ -3400,6 +3454,22 @@ OCAML_VERSION_SHORT=5.1
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ## Generated files
 
 ac_config_files="$ac_config_files Makefile.build_config"
@@ -3407,10 +3477,6 @@ ac_config_files="$ac_config_files Makefile.build_config"
 ac_config_files="$ac_config_files Makefile.config"
 
 ac_config_files="$ac_config_files stdlib/sys.ml"
-
-ac_config_files="$ac_config_files manual/src/version.tex"
-
-ac_config_files="$ac_config_files manual/src/html_processing/src/common.ml"
 
 ac_config_files="$ac_config_files ocamltest/ocamltest_config.ml"
 
@@ -3430,6 +3496,15 @@ ac_config_files="$ac_config_files otherlibs/runtime_events/META"
 
 ac_config_files="$ac_config_files stdlib/META"
 
+ac_config_files="$ac_config_files testsuite/tools/toolchain.ml"
+
+if test -d manual
+then :
+  ac_config_files="$ac_config_files manual/src/version.tex"
+
+  ac_config_files="$ac_config_files manual/src/html_processing/src/common.ml"
+
+fi
 
 # Definitions related to the version of OCaml
 printf "%s\n" "#define OCAML_VERSION_MAJOR 5" >>confdefs.h
@@ -3445,6 +3520,8 @@ printf "%s\n" "#define OCAML_VERSION_ADDITIONAL \"\"" >>confdefs.h
 printf "%s\n" "#define OCAML_VERSION 50100" >>confdefs.h
 
 printf "%s\n" "#define OCAML_VERSION_STRING \"5.1.0\"" >>confdefs.h
+
+printf "%s\n" "#define OCAML_RELEASE_NUMBER 17" >>confdefs.h
 
 
 # Works out how many "o"s are needed in quoted strings
@@ -3569,6 +3646,41 @@ test -n "$target_alias" &&
     NONENONEs,x,x, &&
   program_prefix=${target_alias}-
 
+# $cygwin_build_env=true if the build is taking place in any kind of Cygwin-like
+# environment (which may include cross-compiling _from_ Cygwin)
+# All patterns end with * (cf. build-aux/config.sub)
+#
+# In Cygwin itself, the mingw-w64 compilers are cross-compilers
+# (host=x86_64-pc-cygwin; target=*-w64-mingw32) and $build when running from
+# within Cygwin is always *-pc-cygwin.
+#
+# In MSYS2, the mingw-w64 compilers are normal host compilers, which MSYS2 makes
+# available through different Environments (similar to the Microsoft Visual
+# Studio Tools Command Prompts; see https://www.msys2.org/docs/environments/).
+# It is possible to use MSYS2's "Cygwin" gcc (the equivalent of compiling native
+# Cygwin), in which case $build is *-*-cygwin (some older MSYS2 installations
+# may report the legacy *-*-msys*)
+# The mingw-w64 Environments manually set $build to *-w64-mingw32, but the
+# _native_ value inferred by config.guess (which uses uname -s) will be
+# *-pc-mingw32 (for the 32-bit _target_ environments, even though MSYS2 is a
+# 64-bit build environment) and *-pc-mingw64 (for the 64-bit _target_
+# environments).
+#
+# This leads to the four patterns below, all of which imply that the build is
+# taking place on a system where Cygwin's utilities (cygpath, etc.) can be
+# expected to be found and its semantics (CYGWIN=winsymlinks:native, etc.) be
+# expected to apply.
+#
+# Note that although build=x86_64-pc-mingw64 will be accepted here, it is highly
+# likely that that's a misconfigured environment, and the script will
+# subsequently fail if host has not been altered to x86_64-w64-mingw32.
+case $build in #(
+  *-*-cygwin*|*-*-msys*|*-*-mingw32*|*-*-mingw64*) :
+    cygwin_build_env=true ;; #(
+  *) :
+    cygwin_build_env=false ;;
+esac
+
 # Systems that are known not to work, even in bytecode only.
 
 case $host in #(
@@ -3612,6 +3724,15 @@ case $host in #(
 esac ;; #(
   *) :
      ;;
+esac
+
+# Environment-specific set-up
+
+case $target in #(
+  *-w64-mingw32*|*-pc-windows) :
+    default_separator='\' ;; #(
+  *) :
+    default_separator='/' ;;
 esac
 
 # Environment variables that are taken into account
@@ -3837,7 +3958,41 @@ fi
 # Check whether --with-target-bindir was given.
 if test ${with_target_bindir+y}
 then :
-  withval=$with_target_bindir;
+  withval=$with_target_bindir; TARGET_BINDIR=$withval
+else $as_nop
+  TARGET_BINDIR=''
+fi
+
+
+
+# Check whether --with-target-sh was given.
+if test ${with_target_sh+y}
+then :
+  withval=$with_target_sh; if test x"$withval" = 'xno'
+then :
+  launch_method_target='exe'
+else $as_nop
+  launch_method_target="$withval"
+fi
+else $as_nop
+  launch_method_target=''
+fi
+
+
+
+# Check whether --with-additional-stublibsdir was given.
+if test ${with_additional_stublibsdir+y}
+then :
+  withval=$with_additional_stublibsdir; case $withval in #(
+  no) :
+    ocaml_additional_stublibs_dir='' ;; #(
+  yes) :
+    ocaml_additional_stublibs_dir="..${default_separator}stublibs" ;; #(
+  *) :
+    ocaml_additional_stublibs_dir="$withval" ;;
+esac
+else $as_nop
+  ocaml_additional_stublibs_dir=''
 fi
 
 
@@ -3907,6 +4062,82 @@ then :
   enableval=$enable_mmap_map_stack;
 fi
 
+
+
+# Check whether --with-relative-libdir was given.
+if test ${with_relative_libdir+y}
+then :
+  withval=$with_relative_libdir; case $withval in #(
+  no) :
+    bindir_to_libdir='' ;; #(
+  yes) :
+    bindir_to_libdir="..${default_separator}lib${default_separator}ocaml" ;; #(
+  *) :
+    bindir_to_libdir="$withval" ;;
+esac
+else $as_nop
+  bindir_to_libdir=''
+fi
+
+
+# Check whether --enable-suffixing was given.
+if test ${enable_suffixing+y}
+then :
+  enableval=$enable_suffixing; if test "x$enableval" = 'xno'
+then :
+  suffixing=false
+else $as_nop
+  suffixing=true
+fi
+else $as_nop
+  suffixing=auto
+fi
+
+
+# Check whether --enable-runtime-search was given.
+if test ${enable_runtime_search+y}
+then :
+  enableval=$enable_runtime_search; case $enableval in #(
+  no) :
+     ;; #(
+  yes) :
+    runtime_search='enable' ;; #(
+  fallback) :
+    runtime_search='fallback' ;; #(
+  *) :
+    as_fn_error $? "valid values are yes, no or fallback for --enable-runtime-search" "$LINENO" 5 ;;
+esac
+fi
+
+
+# Check whether --enable-runtime-search-target was given.
+if test ${enable_runtime_search_target+y}
+then :
+  enableval=$enable_runtime_search_target; case $enableval in #(
+  no) :
+     ;; #(
+  yes) :
+    runtime_search_target='enable' ;; #(
+  fallback) :
+    runtime_search_target='fallback' ;; #(
+  *) :
+    as_fn_error $? "valid values are yes, no or fallback for --enable-runtime-search-target" "$LINENO" 5 ;;
+esac
+fi
+
+
+case $suffixing,$runtime_search,$runtime_search_target in #(
+  true,*,*|false,,) :
+     ;; #(
+  auto,,) :
+    suffixing=false ;; #(
+  auto,*,*) :
+    suffixing=true ;; #(
+  false,*,*) :
+    as_fn_error $? "--disable-suffixed cannot be used with --enable-runtime-search or --enable-runtime-search-target" "$LINENO" 5 ;; #(
+  *) :
+     ;;
+esac
 
 
 # Check whether --with-afl was given.
@@ -13522,8 +13753,8 @@ esac
 # See https://lists.gnu.org/archive/html/autoconf/2019-07/msg00002.html
 # for the detailed explanation.
 
-ocamlsrcdir=$(unset CDPATH; cd -- "$srcdir" && printf %sX "$PWD") || fail
-ocamlsrcdir=${ocamlsrcdir%X}
+srcdir_abs=$(unset CDPATH; cd -- "$srcdir" && printf %sX "$PWD") || fail
+srcdir_abs=${srcdir_abs%X}
 
 # Whether ar supports @FILE arguments
 
@@ -13536,16 +13767,29 @@ esac
 
 # Libraries to build depending on the host
 
-case $host in #(
-  *-*-mingw32*|*-pc-windows) :
+case $cygwin_build_env,$host in #(
+  true,*-w64-mingw32*|true,*-pc-windows) :
     unix_or_win32="win32"
-    ln='cp -pf'
+
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for a workable solution for ln -sf" >&5
+printf %s "checking for a workable solution for ln -sf... " >&6; }
+  if MSYS=winsymlinks:nativestrict CYGWIN=winsymlinks:nativestrict ln -sf configure conftestLink 2>/dev/null
+then :
+  ln='ln -sf'
+else $as_nop
+  ln='cp -pf'
+
+fi
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ln" >&5
+printf "%s\n" "$ln" >&6; }
+
     ocamltest_libunix="Some false"
-    ocamlsrcdir="$(LC_ALL=C.UTF-8 cygpath -w -- "$ocamlsrcdir")"
+    ocamlsrcdir="$(LC_ALL=C.UTF-8 cygpath -w -- "$srcdir_abs")"
     ocamlyacc_wstr_module="yacc/wstr" ;; #(
   *) :
     unix_or_win32="unix"
   ln='ln -sf'
+  ocamlsrcdir="$srcdir_abs"
   ocamltest_libunix="Some true"
   ocamlyacc_wstr_module="" ;;
 esac
@@ -13610,32 +13854,29 @@ printf "%s\n" "$ac_cv_sys_interpreter" >&6; }
 interpval=$ac_cv_sys_interpreter
 
 
-long_shebang=false
+shebangscripts=false
+launch_method='exe'
 if test "x$interpval" = "xyes"
 then :
   case $host in #(
-  *-cygwin|*-*-mingw32*|*-pc-windows) :
-    shebangscripts=false ;; #(
+  *-cygwin) :
+    # Cygwin supports shebangs, which we use for the compiler itself, but
+      # partially for legacy, and partially so that executables can be easily
+      # run from outside Cygwin, the executables ocamlc and ocamlopt produce do
+      # not use shebang scripts
+      shebangscripts=true
+      launch_method='sh'
+      if test x"$launch_method_target" = 'x'
+then :
+  launch_method_target='exe'
+fi ;; #(
+  *-*-mingw32*|*-pc-windows) :
+     ;; #(
   *) :
     shebangscripts=true
-       prev_exec_prefix="$exec_prefix"
-       if test "x$exec_prefix" = "xNONE"
-then :
-  exec_prefix="$prefix"
-fi
-       eval "expanded_bindir=\"$bindir\""
-       exec_prefix="$prev_exec_prefix"
-       # Assume maximum shebang is 128 chars; less #!, /ocamlrun, an optional
-       # 1 char suffix and the \0 leaving 115 characters
-       if test "${#expanded_bindir}" -gt 115
-then :
-  long_shebang=true
-fi
-
-     ;;
+    launch_method='sh'
+   ;;
 esac
-else $as_nop
-  shebangscripts=false
 
 fi
 
@@ -14020,17 +14261,23 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
 
 
 
-    case $host in #(
-  *-w64-mingw32*|*-pc-windows) :
-    flexlink_where="$(cmd /c "$flexlink" -where 2>/dev/null)"
-      if test -z "$flexlink_where"
+    # When building on Cygwin/MSYS2, flexlink may be a shell script which
+    # then cannot be executed by ocamlc/ocamlopt. Having located flexlink,
+    # ensure it can be executed from a native Windows process. The check
+    # is only necessary when cross-compiling.
+    if test x"$build" != x"$host"
+then :
+
+      if $cygwin_build_env
+then :
+  flexlink_where="$(cmd /c "$flexlink" -where 2>/dev/null)"
+        if test -z "$flexlink_where"
 then :
   as_fn_error $? "$flexlink is not executable from a native Win32 process" "$LINENO" 5
+fi
+fi
 
-fi ;; #(
-  *) :
-     ;;
-esac
+fi
 
 fi
 
@@ -14423,6 +14670,13 @@ then :
 fi
 
 done
+ac_fn_c_check_header_compile "$LINENO" "libgen.h" "ac_cv_header_libgen_h" "$ac_includes_default"
+if test "x$ac_cv_header_libgen_h" = xyes
+then :
+  printf "%s\n" "#define HAS_LIBGEN_H 1" >>confdefs.h
+
+fi
+
 ac_fn_c_check_header_compile "$LINENO" "stdint.h" "ac_cv_header_stdint_h" "$ac_includes_default"
 if test "x$ac_cv_header_stdint_h" = xyes
 then :
@@ -15732,29 +15986,44 @@ fi
 # to avoiding forking a C compiler process for each compilation by ocamlopt.
 # Both AS and ASPP can be overridden by the user.
 
-default_as="$CC -c"
-default_aspp="$CC -c"
+as_is_cc=true
+default_as=''
 
 case $as_target,$ocaml_cv_cc_vendor in #(
   *-*-linux*,gcc-*) :
     case $as_cpu in #(
   x86_64|arm*|aarch64*|i[3-6]86|riscv*) :
-    default_as="${toolpref}as" ;; #(
+    default_as="${toolpref}as"
+        as_is_cc=false ;; #(
   *) :
      ;;
 esac ;; #(
+  *-*-cygwin,gcc-*) :
+    default_as="${toolpref}as"
+    as_is_cc=false ;; #(
   i686-pc-windows,*) :
     default_as="ml -nologo -coff -Cp -c -Fo"
-    default_aspp="$default_as" ;; #(
+    default_aspp="$default_as"
+    as_is_cc=false ;; #(
   x86_64-pc-windows,*) :
     default_as="ml64 -nologo -Cp -c -Fo"
-    default_aspp="$default_as" ;; #(
+    default_aspp="$default_as"
+    as_is_cc=false ;; #(
   *-*-darwin*,clang-*) :
-    default_as="$default_as -Wno-trigraphs"
+    default_as="$CC -c -Wno-trigraphs"
     default_aspp="$default_as" ;; #(
   *) :
      ;;
 esac
+
+if test -z "$default_as"
+then :
+  default_as="$CC -c"
+fi
+if test -z "$default_aspp"
+then :
+  default_aspp="$CC -c"
+fi
 
 if test "$with_pic"
 then :
@@ -15776,6 +16045,18 @@ if test -z "$ASPP"
 then :
   ASPP="$default_aspp"
 fi
+
+case $ocaml_cv_cc_vendor in #(
+  clang-*) :
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking DWARF version of $AS" >&5
+printf %s "checking DWARF version of $AS... " >&6; }
+    asm_dwarf_version="$( $AS -### -g -c -x c /dev/null -o /dev/null 2>&1 | sed -ne "s/.*dwarf-version=\([0-9]*\).*/Some \1/p")"
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $asm_dwarf_version" >&5
+printf "%s\n" "$asm_dwarf_version" >&6; }
+    test -n "$asm_dwarf_version" || asm_dwarf_version='None' ;; #(
+  *) :
+    asm_dwarf_version='None' ;;
+esac
 
 # Utilities
 # Extract the first word of "rlwrap", so it can be a program name with args.
@@ -16190,6 +16471,15 @@ ac_fn_c_check_func "$LINENO" "times" "ac_cv_func_times"
 if test "x$ac_cv_func_times" = xyes
 then :
   printf "%s\n" "#define HAS_TIMES 1" >>confdefs.h
+
+fi
+
+
+## strlcpy
+ac_fn_c_check_func "$LINENO" "strlcpy" "ac_cv_func_strlcpy"
+if test "x$ac_cv_func_strlcpy" = xyes
+then :
+  printf "%s\n" "#define HAS_STRLCPY 1" >>confdefs.h
 
 fi
 
@@ -17430,8 +17720,6 @@ fi
 
 ## -fdebug-prefix-map support by the C compiler
 case $ocaml_cv_cc_vendor,$host in #(
-  *,*-*-mingw32*) :
-    cc_has_debug_prefix_map=false ;; #(
   *,*-pc-windows) :
     cc_has_debug_prefix_map=false ;; #(
   xlc*,powerpc-ibm-aix*) :
@@ -17462,6 +17750,100 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
   CFLAGS="$saved_CFLAGS"
  ;;
 esac
+
+## -ffile-prefix-map support by the C compiler - used in the build, not by
+## the compiler
+if test x"$bindir_to_libdir" != 'x'
+then :
+  srcdir_abs_real="$(realpath "$srcdir_abs" 2>/dev/null)"
+  if test x"$srcdir_abs_real" = "x$srcdir_abs"
+then :
+  srcdir_abs_real=''
+fi
+  as_CACHEVAR=`printf "%s\n" "ax_cv_check_cflags_$warn_error_flag_-Wa,--debug-prefix-map=old=new" | $as_tr_sh`
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts -Wa,--debug-prefix-map=old=new" >&5
+printf %s "checking whether the C compiler accepts -Wa,--debug-prefix-map=old=new... " >&6; }
+if eval test \${$as_CACHEVAR+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+
+  ax_check_save_flags=$CFLAGS
+  CFLAGS="$CFLAGS $warn_error_flag -Wa,--debug-prefix-map=old=new"
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  eval "$as_CACHEVAR=yes"
+else $as_nop
+  eval "$as_CACHEVAR=no"
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+  CFLAGS=$ax_check_save_flags
+fi
+eval ac_res=\$$as_CACHEVAR
+	       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf "%s\n" "$ac_res" >&6; }
+if eval test \"x\$"$as_CACHEVAR"\" = x"yes"
+then :
+  build_map_flags='-Wa,--debug-prefix-map='
+else $as_nop
+  :
+fi
+
+  as_CACHEVAR=`printf "%s\n" "ax_cv_check_cflags_$warn_error_flag_-ffile-prefix-map=old=new" | $as_tr_sh`
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts -ffile-prefix-map=old=new" >&5
+printf %s "checking whether the C compiler accepts -ffile-prefix-map=old=new... " >&6; }
+if eval test \${$as_CACHEVAR+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+
+  ax_check_save_flags=$CFLAGS
+  CFLAGS="$CFLAGS $warn_error_flag -ffile-prefix-map=old=new"
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  eval "$as_CACHEVAR=yes"
+else $as_nop
+  eval "$as_CACHEVAR=no"
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+  CFLAGS=$ax_check_save_flags
+fi
+eval ac_res=\$$as_CACHEVAR
+	       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf "%s\n" "$ac_res" >&6; }
+if eval test \"x\$"$as_CACHEVAR"\" = x"yes"
+then :
+  build_map_flags="$build_map_flags -ffile-prefix-map="
+else $as_nop
+  if $cc_has_debug_prefix_map
+then :
+  build_map_flags="$build_map_flags -fdebug-prefix-map="
+fi
+fi
+
+fi
 
 ## Does stat support nanosecond precision
 
@@ -18227,6 +18609,7 @@ fi
 
 ## ZSTD compression library
 
+zstd_libs=""
 zstd_status=""
 if test x"$with_zstd" != "xno"
 then :
@@ -19794,16 +20177,89 @@ then :
   *) :
      ;;
 esac
-else $as_nop
-  if test x"$unix_or_win32" = "xwin32" \
-          && test "$host_vendor-$host_os" != "$build_vendor-$build_os"
+fi
+
+# Normalise $prefix, if necessary, on Windows. There are 9 variables to be
+# considered:
+# - $prefix and $exec_prefix. These are autoconf variables containing the values
+#   specified for --prefix and --exec-prefix respectively, or NONE if these
+#   flags were not given on the command line. These two variables are written to
+#   Makefile.config and are in _build_ format. On native Windows, the values
+#   must be suitable to pass to _both_ native Windows processes and Cygwin/MSYS2
+#   commands. The values are ultimately converted to Windows paths using slashes
+#   (i.e. C:/foo)
+# - $bindir and $libdir. These similarly contain the values specified for
+#   --bindir and --libdir, or defaults relative to $exec_prefix otherwise.
+#   Unlike --prefix, values specified to configure for --bindir and --libdir are
+#   assumed to be suitable for both native Windows processes and Cygwin/MSYS2.
+#   These two variables ultimately end up in Makefile.config as $(BINDIR) and
+#   $(LIBDIR) and are used for installation commands only.
+# - $ocaml_prefix, $ocaml_bindir and $ocaml_libdir are the _expanded_ values of
+#   $prefix, $bindir and $libdir so that the values can be inserted into OCaml
+#   strings (typically in utils/config.generated.ml). On Windows, these preserve
+#   the backslashes present in the value passed to --prefix.
+# - $TARGET_BINDIR and $TARGET_LIBDIR. These are both precious environment
+#   variables (meaning their value is recorded by configure) but they default to
+#   $ocaml_bindir and $ocaml_libdir respectively.
+ocaml_bindir="$bindir"
+ocaml_libdir="$libdir"
+ocaml_prefix="$prefix"
+case $cygwin_build_env,$host in #(
+  true,*-w64-mingw32*|true,*-pc-windows) :
+    prefix="$(LC_ALL=C.UTF-8 cygpath -m "$prefix")"
+    if test "x${ocaml_prefix%%/*}" != "x$ocaml_prefix"
 then :
-  case $build in #(
-  *-pc-cygwin) :
-    prefix="$(LC_ALL=C.UTF-8 cygpath -m "$prefix")" ;; #(
+  # $prefix contained a slash - normalise it with cygpath. The rationale for
+      # this allows both `./configure --prefix $PWD/install` (which will be a
+      # Cygwin path) and also systems lazily using slashes instead of
+      # backslashes (i.e. C:/Backslashes/Scare/Us) to work.
+      ocaml_prefix="$prefix"
+else $as_nop
+  # $prefix was using backslashes - preserve these in the build, but
+      # continue to use slashes for the Makefile variables.
+      if test "x$bindir" = 'x${exec_prefix}/bin'
+then :
+  ocaml_bindir='${exec_prefix}\bin'
+else $as_nop
+  ocaml_bindir="$bindir"
+fi
+      if test "x$libdir" = 'x${exec_prefix}/lib/ocaml'
+then :
+  ocaml_libdir='${exec_prefix}\lib\ocaml'
+else $as_nop
+  ocaml_libdir="$libdir"
+fi
+fi ;; #(
   *) :
      ;;
 esac
+
+if test x"$libdir" = x'${exec_prefix}/lib/ocaml'
+then :
+  if test x"$bindir_to_libdir" != 'x'
+then :
+  ocaml_libdir="$bindir_to_libdir"
+    target_libdir_is_relative=true
+    case $cygwin_build_env,$host in #(
+  true,*-w64-mingw32*|true,*-pc-windows) :
+    build_bindir_to_libdir="$(LC_ALL=C.UTF-8 cygpath \
+                                   "$bindir_to_libdir")" ;; #(
+  *) :
+    build_bindir_to_libdir="$bindir_to_libdir" ;;
+esac
+    case $build_bindir_to_libdir in #(
+  ./*) :
+    libdir="$bindir${build_bindir_to_libdir#.}" ;; #(
+  ../*) :
+    libdir="$bindir/$build_bindir_to_libdir" ;; #(
+  *) :
+    as_fn_error $? "--with-relative-libdir requires an explicit relative path" "$LINENO" 5 ;;
+esac
+fi
+else $as_nop
+  if test x"$bindir_to_libdir" != 'x'
+then :
+  as_fn_error $? "--with-relative-libdir and --libdir cannot both be specified" "$LINENO" 5
 fi
 fi
 
@@ -19845,11 +20301,94 @@ else $as_nop
   stdlib_manpages=false
 fi
 
+# Determine the three Runtime IDs (see runtime/Mangling.md)
+
+
+
+
+
+# Bits 0-4 (dev + low 4 bits of release)
+
+
+# Bits 5-6 (high 2 bits of release)
+
+
+# Bits 7-9 (low 3 bits of reserved)
+quintet1="1 + $(expr \( $reserved_header_bits \* 4 \) % 32)"
+quintet1="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet1 \) + 1))"
+
+# Bits 10-11 (high 2 bits of reserved)
+quintet2_byte="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $reserved_header_bits / 8 \) + 1))"
+
+# Bit 12 (no-flat-float-array)
+if $flat_float_array
+then :
+  quintet2_zinc='0'
+else $as_nop
+  quintet2_byte="4 + $quintet2_byte"
+  quintet2_zinc='4'
+fi
+# Bit 13 (fp)
+if $frame_pointers
+then :
+  quintet2_native="8 + $quintet2_byte"
+else $as_nop
+  quintet2_native="$quintet2_byte"
+fi
+# Bit 14 (tsan) cannot be set until OCaml 5.2
+
+quintet2_zinc="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet2_zinc \) + 1))"
+quintet2_byte="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet2_byte \) + 1))"
+quintet2_native="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet2_native \) + 1))"
+
+# Bit 15 (int31)
+if $arch64
+then :
+  quintet3_zinc='0'
+else $as_nop
+  quintet3_zinc='1'
+fi
+# Bit 16 (static)
+if ! $supports_shared_libraries
+then :
+  quintet3_zinc="2 + $quintet3_zinc"
+fi
+# Bit 17 (no-compression)
+if test x"$zstd_status" != 'xok'
+then :
+  quintet3_zinc="4 + $quintet3_zinc"
+fi
+# Bit 18 (ansi)
+case $target,$windows_unicode in #(
+  *-*-mingw32,0|*-pc-windows,0) :
+    quintet3="8 + $quintet3_zinc" ;; #(
+  *) :
+    quintet3="$quintet3_zinc" ;;
+esac
+# Bit 19 (mutable-string) cannot be set since OCaml 5.0
+
+quintet3_zinc="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet3_zinc \) + 1))"
+quintet3="$(echo '0123456789abcdefghijklmnopqrstuv' | cut -c $(expr \( $quintet3 \) + 1))"
+
+zinc_runtime_id_lo="21"
+zinc_runtime_id_hi="${quintet2_zinc}${quintet3_zinc}"
+bytecode_runtime_id="2${quintet1}${quintet2_byte}${quintet3}"
+native_runtime_id="2${quintet1}${quintet2_native}${quintet3}"
+
+# Update the values for is_official_release, release_number and
+# zinc_runtime_id in utils/config.common.ml (this is done when tools/autogen is
+# run, not each time configure is run!)
+
+
 # Do not permanently cache the result of flexdll.h
 unset ac_cv_header_flexdll_h
 
 # Evaluate install directories
 # (this is needed for the OCaml configuration module)
+
+
+# Create ld.conf
+ac_config_commands="$ac_config_commands runtime/ld.conf"
 
 
 # Just before config.status is generated, determine the final values for MKEXE,
@@ -19996,6 +20535,7 @@ cclibs="$cclibs $mathlib $DLLIBS $PTHREAD_LIBS"
 
   saved_exec_prefix="$exec_prefix"
   saved_prefix="$prefix"
+  prefix="$ocaml_prefix"
   if test "x$prefix" = "xNONE"
 then :
   prefix="$ac_default_prefix"
@@ -20005,8 +20545,43 @@ then :
   exec_prefix="$prefix"
 fi
   eval "exec_prefix=\"$exec_prefix\""
-  eval "ocaml_bindir=\"$bindir\""
-  eval "ocaml_libdir=\"$libdir\""
+  # Set variables necessary to create utils/config.generated.ml.
+  # $HOST_BINDIR is always the absolute path to the binary directory, in host
+  #   format (i.e. potentially with backslashes on Windows).
+  # $TARGET_BINDIR can be specified by the caller when building cross-compilers,
+  #   and the value then is used unaltered. Otherwise, $TARGET_BINDIR is set to
+  #   '.' when the compiler is configured with --with-relative-libdir or the
+  #   value of $HOST_BINDIR otherwise.
+  # $ocaml_bindir is used in utils/config.generated.ml and is _empty_ if the
+  #   compiler is configured with --with-relative-libdir (otherwise the path
+  #   would be embedded in config.cmo)
+  eval "HOST_BINDIR=\"$ocaml_bindir\""
+  if test "x$bindir_to_libdir" = 'x'
+then :
+  ocaml_bindir="$HOST_BINDIR"
+else $as_nop
+  ocaml_bindir=''
+fi
+  if test x"$TARGET_BINDIR" = 'x'
+then :
+  if test "x$bindir_to_libdir" = 'x'
+then :
+  TARGET_BINDIR="$HOST_BINDIR"
+else $as_nop
+  TARGET_BINDIR='.'
+fi
+fi
+  eval "ocaml_libdir=\"$ocaml_libdir\""
+  if test "x$bindir_to_libdir" = 'x'
+then :
+  TARGET_LIBDIR="$ocaml_libdir"
+else $as_nop
+  TARGET_LIBDIR="$bindir_to_libdir"
+fi
+  if test x"$launch_method_target" = 'x'
+then :
+  launch_method_target="$launch_method"
+fi
   prefix="$saved_prefix"
   exec_prefix="$saved_exec_prefix"
 
@@ -20969,6 +21544,11 @@ fi
 
 
 
+ocaml_additional_stublibs_dir=\
+'$(echo "$ocaml_additional_stublibs_dir" | sed -e "s/'/'\"'\"'/g")'
+  ocaml_libdir='$(echo "$ocaml_libdir" | sed -e "s/'/'\"'\"'/g")'
+  default_separator='$default_separator'
+  supports_shared_libraries='$supports_shared_libraries'
 
 _ACEOF
 
@@ -20981,8 +21561,6 @@ do
     "Makefile.build_config") CONFIG_FILES="$CONFIG_FILES Makefile.build_config" ;;
     "Makefile.config") CONFIG_FILES="$CONFIG_FILES Makefile.config" ;;
     "stdlib/sys.ml") CONFIG_FILES="$CONFIG_FILES stdlib/sys.ml" ;;
-    "manual/src/version.tex") CONFIG_FILES="$CONFIG_FILES manual/src/version.tex" ;;
-    "manual/src/html_processing/src/common.ml") CONFIG_FILES="$CONFIG_FILES manual/src/html_processing/src/common.ml" ;;
     "ocamltest/ocamltest_config.ml") CONFIG_FILES="$CONFIG_FILES ocamltest/ocamltest_config.ml" ;;
     "utils/config.generated.ml") CONFIG_FILES="$CONFIG_FILES utils/config.generated.ml" ;;
     "runtime/caml/m.h") CONFIG_HEADERS="$CONFIG_HEADERS runtime/caml/m.h" ;;
@@ -20992,11 +21570,15 @@ do
     "otherlibs/dynlink/META") CONFIG_FILES="$CONFIG_FILES otherlibs/dynlink/META" ;;
     "otherlibs/runtime_events/META") CONFIG_FILES="$CONFIG_FILES otherlibs/runtime_events/META" ;;
     "stdlib/META") CONFIG_FILES="$CONFIG_FILES stdlib/META" ;;
+    "testsuite/tools/toolchain.ml") CONFIG_FILES="$CONFIG_FILES testsuite/tools/toolchain.ml" ;;
+    "manual/src/version.tex") CONFIG_FILES="$CONFIG_FILES manual/src/version.tex" ;;
+    "manual/src/html_processing/src/common.ml") CONFIG_FILES="$CONFIG_FILES manual/src/html_processing/src/common.ml" ;;
     "libtool") CONFIG_COMMANDS="$CONFIG_COMMANDS libtool" ;;
     "otherlibs/unix/META") CONFIG_FILES="$CONFIG_FILES otherlibs/unix/META" ;;
     "otherlibs/str/META") CONFIG_FILES="$CONFIG_FILES otherlibs/str/META" ;;
     "otherlibs/systhreads/META") CONFIG_FILES="$CONFIG_FILES otherlibs/systhreads/META" ;;
     "ocamldoc/META") CONFIG_FILES="$CONFIG_FILES ocamldoc/META" ;;
+    "runtime/ld.conf") CONFIG_COMMANDS="$CONFIG_COMMANDS runtime/ld.conf" ;;
 
   *) as_fn_error $? "invalid argument: \`$ac_config_target'" "$LINENO" 5;;
   esac
@@ -22095,6 +22677,13 @@ ltmain=$ac_aux_dir/ltmain.sh
   chmod +x "$ofile"
 
  ;;
+    "runtime/ld.conf":C) rm -f runtime/ld.conf
+  test x"$ocaml_additional_stublibs_dir" = 'x' || \
+    echo "$ocaml_additional_stublibs_dir" > runtime/ld.conf
+  if $supports_shared_libraries; then
+    echo ".${default_separator}stublibs" >> runtime/ld.conf
+  fi
+  echo "." >> runtime/ld.conf ;;
 
   esac
 done # for ac_tag
