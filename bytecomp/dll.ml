@@ -15,6 +15,19 @@
 
 (* Handling of dynamically-linked libraries *)
 
+module String = struct
+  include String
+
+  let starts_with ~prefix s =
+    let len_s = length s
+    and len_pre = length prefix in
+    let rec aux i =
+      if i = len_pre then true
+      else if unsafe_get s i <> unsafe_get prefix i then false
+      else aux (i + 1)
+    in len_s >= len_pre && aux 0
+end
+
 type dll_handle
 type dll_address
 type dll_mode = For_checking | For_execution
@@ -46,13 +59,20 @@ let remove_path dirs =
 
 (* Extract the name of a DLLs from its external name (xxx.so or -lxxx) *)
 
-let extract_dll_name file =
-  if Filename.check_suffix file Config.ext_dll then
+let extract_dll_name (suffixed, file) =
+  if not suffixed && Filename.check_suffix file Config.ext_dll then
     Filename.chop_suffix file Config.ext_dll
-  else if String.length file >= 2 && String.sub file 0 2 = "-l" then
-    "dll" ^ String.sub file 2 (String.length file - 2)
   else
-    file (* will cause error later *)
+    let file =
+      if String.starts_with ~prefix:"-l" file then
+      "dll" ^ String.sub file 2 (String.length file - 2)
+    else
+      file
+    in
+      if suffixed then
+        Misc.RuntimeID.stubslib file
+      else
+        file
 
 (* Open a list of DLLs, adding them to opened_dlls.
    Raise [Failure msg] in case of error. *)
@@ -113,22 +133,7 @@ let synchronize_primitive num symb =
     assert (actual_num = num)
   end
 
-(* Read the [ld.conf] file and return the corresponding list of directories *)
-
-let ld_conf_contents () =
-  let path = ref [] in
-  begin try
-    let ic = open_in (Filename.concat Config.standard_library "ld.conf") in
-    begin try
-      while true do
-        path := input_line ic :: !path
-      done
-    with End_of_file -> ()
-    end;
-    close_in ic
-  with Sys_error _ -> ()
-  end;
-  List.rev !path
+external ld_conf_contents : string -> string list = "caml_dynlink_parse_ld_conf"
 
 (* Split the CAML_LD_LIBRARY_PATH environment variable and return
    the corresponding list of directories.  *)
@@ -147,7 +152,7 @@ let split_dll_path path =
 let init_compile nostdlib =
   search_path :=
     ld_library_path_contents() @
-    (if nostdlib then [] else ld_conf_contents())
+    (if nostdlib then [] else ld_conf_contents Config.standard_library_default)
 
 (* Initialization for linking in core (dynlink or toplevel) *)
 
@@ -155,7 +160,7 @@ let init_toplevel dllpath =
   search_path :=
     ld_library_path_contents() @
     split_dll_path dllpath @
-    ld_conf_contents();
+    ld_conf_contents Config.standard_library_default;
   opened_dlls := Array.to_list (get_current_dlls());
   names_of_opened_dlls := [];
   linking_in_core := true
@@ -165,3 +170,5 @@ let reset () =
   opened_dlls :=[];
   names_of_opened_dlls := [];
   linking_in_core := false
+
+let search_path () = !search_path
