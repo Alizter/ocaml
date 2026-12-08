@@ -24,12 +24,32 @@ INSTALL ?= @INSTALL@
 INSTALL_DATA ?= @INSTALL_DATA@
 INSTALL_PROG ?= @INSTALL_PROGRAM@
 
+SRCDIR_ABS = @ocamlsrcdir@
+
 # Whether to install the native toplevel (ocamlnat)
 INSTALL_OCAMLNAT = @install_ocamlnat@
+
+AS_IS_CC = @as_is_cc@
 
 # The command to generate C dependency information
 DEP_CC=@DEP_CC@ -MM
 COMPUTE_DEPS=@compute_deps@
+
+# The C compiler vendor
+OCAML_CC_VENDOR = @ocaml_cv_cc_vendor@
+
+BUILD_PATH_LOGICAL = @srcdir_abs@
+BUILD_PATH_PHYSICAL = @srcdir_abs_real@
+BUILD_MAP_FLAGS = @build_map_flags@
+BUILD_MAP_CFLAGS = $(foreach flag, $(BUILD_MAP_FLAGS), \
+  $(call QUOTE_SINGLE,$(flag)$(BUILD_PATH_LOGICAL)=+build) \
+  $(if $(BUILD_PATH_PHYSICAL), \
+    $(call $(QUOTE_SINGLE),$(flag)$(BUILD_PATH_PHYSICAL)=+build)))
+
+LAUNCH_METHOD = @launch_method@
+LAUNCH_METHOD_TARGET = @launch_method_target@
+RUNTIME_SEARCH_TARGET = @runtime_search_target@
+SUFFIXING = @suffixing@
 
 # This is munged into utils/config.ml, not overridable by other parts of
 # the build system.
@@ -51,3 +71,18 @@ BOOTSTRAPPING_FLEXDLL=@bootstrapping_flexdll@
 PACKAGE_TARNAME = @PACKAGE_TARNAME@
 datarootdir = @datarootdir@
 DOCDIR=@docdir@
+
+### Where to look for the standard library on target
+TARGET_LIBDIR=@TARGET_LIBDIR@
+TARGET_LIBDIR_IS_RELATIVE=@target_libdir_is_relative@
+OCAML_BINDIR = @ocaml_bindir@
+TARGET_BINDIR = @TARGET_BINDIR@
+
+# Zinc Runtime ID is needed for installation only
+ZINC_RUNTIME_ID_HI = @zinc_runtime_id_hi@
+ZINC_RUNTIME_ID = @zinc_runtime_id_lo@$(ZINC_RUNTIME_ID_HI)
+
+# Platform-dependent command to create symbolic links
+LN = @ln@
+
+RUNTIME_SEARCH = @runtime_search@
