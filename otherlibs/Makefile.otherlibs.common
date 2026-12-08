@@ -16,8 +16,9 @@
 # Common Makefile for otherlibs
 
 ROOTDIR=../..
-include $(ROOTDIR)/Makefile.config
-include $(ROOTDIR)/Makefile.common
+SUBDIR_NAME?=otherlibs/$(LIBNAME)
+-include $(ROOTDIR)/Makefile.config
+-include $(ROOTDIR)/Makefile.common
 include $(ROOTDIR)/Makefile.best_binaries
 
 CAMLRUN ?= $(ROOTDIR)/boot/ocamlrun
@@ -35,6 +36,9 @@ ifeq "$(FLAMBDA)" "true"
 OPTCOMPFLAGS += -O3
 endif
 MKLIB=$(CAMLRUN) $(ROOTDIR)/tools/ocamlmklib
+ifeq "$(SUFFIXING)" "true"
+MKLIB += -suffixed
+endif
 
 # Variables that must be defined by individual libraries:
 # LIBNAME
@@ -53,9 +57,19 @@ CAMLOBJS_NAT ?= $(CAMLOBJS:.cmo=.cmx)
 CLIBNAME ?= $(LIBNAME)
 
 ifeq "$(COBJS)" ""
+
 STUBSLIB=
+STUBSDLL=
+
 else
+
 STUBSLIB=lib$(CLIBNAME).$(A)
+ifeq "$(SUFFIXING)" "true"
+STUBSDLL=dll$(CLIBNAME)-$(TARGET)-$(BYTECODE_RUNTIME_ID)$(EXT_DLL)
+else
+STUBSDLL=dll$(CLIBNAME)$(EXT_DLL)
+endif
+
 endif
 
 .PHONY: all allopt opt.opt # allopt and opt.opt are synonyms
@@ -87,37 +101,26 @@ lib$(CLIBNAME).$(A): $(COBJS)
 	$(MKLIB_CMD) -oc $(CLIBNAME) $(COBJS) $(LDOPTS)
 
 install::
-	if test -f dll$(CLIBNAME)$(EXT_DLL); then \
-	  $(INSTALL_PROG) \
-	    dll$(CLIBNAME)$(EXT_DLL) \
-	    "$(INSTALL_STUBLIBDIR)/"; \
-	fi
 ifneq "$(STUBSLIB)" ""
-	$(INSTALL_DATA) $(STUBSLIB) "$(INSTALL_LIBDIR)/"
-	cd "$(INSTALL_LIBDIR)"; $(RANLIB) lib$(CLIBNAME).$(A)
+ifeq "$(SUPPORTS_SHARED_LIBRARIES)" "true"
+	$(call INSTALL_ITEMS, $(STUBSDLL), stublibs)
 endif
-
-	$(INSTALL_DATA) \
-	  $(LIBNAME).cma $(CMIFILES) \
-	  "$(INSTALL_LIBDIR)/"
+	$(call INSTALL_ITEMS, $(STUBSLIB), lib)
+endif
+	$(call INSTALL_ITEMS, $(LIBNAME).cma $(CMIFILES), lib)
 ifeq "$(INSTALL_SOURCE_ARTIFACTS)" "true"
-	$(INSTALL_DATA) \
-	  $(CMIFILES:.cmi=.mli) \
-          $(CMIFILES:.cmi=.cmti) \
-	  "$(INSTALL_LIBDIR)/"
+	$(call INSTALL_ITEMS, $(CMIFILES:.cmi=.mli) $(CMIFILES:.cmi=.cmti), lib)
 endif
-	if test -n "$(HEADERS)"; then \
-	  $(INSTALL_DATA) $(HEADERS) "$(INSTALL_LIBDIR)/caml/"; \
-	fi
+ifneq "$(HEADERS)" ""
+	$(call INSTALL_ITEMS, $(HEADERS), lib, $(INSTALL_LIBDIR_CAML))
+endif
 
 installopt:
-	$(INSTALL_DATA) \
-	   $(CAMLOBJS_NAT) $(LIBNAME).cmxa $(LIBNAME).$(A) \
-	   "$(INSTALL_LIBDIR)/"
-	cd "$(INSTALL_LIBDIR)"; $(RANLIB) $(LIBNAME).a
-	if test -f $(LIBNAME).cmxs; then \
-	  $(INSTALL_PROG) $(LIBNAME).cmxs "$(INSTALL_LIBDIR)/"; \
-	fi
+	$(call INSTALL_ITEMS, \
+	   $(CAMLOBJS_NAT) $(LIBNAME).cmxa $(LIBNAME).$(A), lib)
+ifeq "$(SUPPORTS_SHARED_LIBRARIES)" "true"
+	$(call INSTALL_ITEMS, $(LIBNAME).cmxs, libexec)
+endif
 
 partialclean:
 	rm -f *.cm*
