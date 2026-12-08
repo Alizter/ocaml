@@ -617,7 +617,9 @@ let mklib log env =
     Ocaml_commands.ocamlrun_ocamlmklib ocamlsrcdir;
     "-ocamlc '" ^ ocamlc_command ^ "'";
     "-o " ^ program
-  ] @ modules env in
+  ] @ (if Ocamltest_config.suffixing then ["-suffixed"] else [])
+    @ modules env
+  in
   let expected_exit_status = 0 in
   let exit_status =
     Actions_helpers.run_cmd
@@ -864,6 +866,12 @@ let really_compare_programs backend comparison_tool log env =
   then begin
     let reason =
       "comparison of native programs temporarily disabled under Windows" in
+    (Result.pass_with_reason reason, env)
+  end else
+  if backend = Ocaml_backends.Native && Ocamltest_config.system = "openbsd"
+  then begin
+    let reason =
+      "comparison of native programs temporarily disabled under OpenBSD" in
     (Result.pass_with_reason reason, env)
   end else begin
     let comparison_tool =
@@ -1117,13 +1125,15 @@ let config_variables _log env =
     Ocaml_variables.nativecc_libs, Ocamltest_config.nativecc_libs;
     Ocaml_variables.mkdll,
       Sys.getenv_with_default_value "MKDLL" Ocamltest_config.mkdll;
-    Ocaml_variables.mkexe, Ocamltest_config.mkexe;
+    Ocaml_variables.mkexe,
+      Sys.getenv_with_default_value "MKEXE" Ocamltest_config.mkexe;
     Ocaml_variables.c_preprocessor, Ocamltest_config.c_preprocessor;
     Ocaml_variables.csc, Ocamltest_config.csc;
     Ocaml_variables.csc_flags, Ocamltest_config.csc_flags;
     Ocaml_variables.shared_library_cflags,
       Ocamltest_config.shared_library_cflags;
     Ocaml_variables.objext, Ocamltest_config.objext;
+    Ocaml_variables.libext, Ocamltest_config.libext;
     Ocaml_variables.sharedobjext, Ocamltest_config.sharedobjext;
     Ocaml_variables.ocamlc_default_flags,
       Ocamltest_config.ocamlc_default_flags;

@@ -47,7 +47,8 @@ SET_LD_PATH=CAML_LD_LIBRARY_PATH="$(LD_PATH)"
 #   variable. Note that for Windows we add Unix-syntax directory names in
 #   PATH, and Cygwin will translate it to Windows syntax.
 
-include $(TOPDIR)/Makefile.config
+-include $(TOPDIR)/Makefile.config
+-include $(TOPDIR)/Makefile.build_config
 
 # Make sure USE_RUNTIME is defined
 USE_RUNTIME ?=
@@ -70,7 +71,7 @@ OCFLAGS=-nostdlib -I $(OTOPDIR)/stdlib $(COMPFLAGS)
 OCOPTFLAGS=
 
 ifeq ($(SUPPORTS_SHARED_LIBRARIES),false)
-  CUSTOM = -custom
+  CUSTOM = -I $(TOPDIR)/runtime
 else
   CUSTOM =
 endif
@@ -79,7 +80,7 @@ OCAML=$(OCAMLRUN) $(OTOPDIR)/ocaml $(OCFLAGS) -noinit
 ifeq "$(FLEXLINK)" ""
   FLEXLINK_PREFIX=
 else
-  ifeq "$(wildcard $(TOPDIR)/flexdll/Makefile)" ""
+  ifeq "$(BOOTSTRAPPING_FLEXDLL)" "false"
     FLEXLINK_PREFIX=
   else
     EMPTY=

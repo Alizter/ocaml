@@ -49,6 +49,9 @@ val str : bool
 val objext : string
 (** Extension of object files *)
 
+val libext : string
+(** Extension of library files *)
+
 val system : string
 (** The content of the SYSTEM Make variable *)
 
@@ -109,3 +112,10 @@ val windows_unicode : bool
 val function_sections : bool
 (** Whether the compiler was configured to generate
     each function in a separate section *)
+
+val has_relative_libdir : bool
+(** Whether the compiler has been configured using --with-relative-libdir *)
+
+val suffixing : bool
+(** Whether C stub library filenames are being mangled with the Bytecode
+    Runtime ID and {!Config.target}. *)
