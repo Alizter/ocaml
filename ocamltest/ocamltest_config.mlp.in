@@ -37,13 +37,15 @@ let str = %%str%%
 
 let objext = "%%O%%"
 
+let libext = "%%A%%"
+
 let asmext = "%%S%%"
 
 let system = "%%SYSTEM%%"
 
 let c_preprocessor = "%%CPP%%"
 
-let ocamlsrcdir = "%%ocamlsrcdir%%"
+let ocamlsrcdir = {@QS@|@ocamlsrcdir@|@QS@}
 
 let flambda = %%FLAMBDA%%
 
@@ -86,3 +88,7 @@ let function_sections = %%FUNCTION_SECTIONS%%
 let has_instrumented_runtime = %%RUNTIMEI%%
 
 let naked_pointers = %%NAKED_POINTERS%%
+
+let has_relative_libdir = @target_libdir_is_relative@
+
+let suffixing = @suffixing@

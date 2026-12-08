@@ -72,7 +72,7 @@ OCFLAGS=-nostdlib -I $(OTOPDIR)/stdlib $(COMPFLAGS)
 OCOPTFLAGS=
 
 ifeq ($(SUPPORTS_SHARED_LIBRARIES),false)
-  CUSTOM = -custom
+  CUSTOM = -I $(TOPDIR)/runtime
 else
   CUSTOM =
 endif
@@ -81,7 +81,7 @@ OCAML=$(OCAMLRUN) $(OTOPDIR)/ocaml$(EXE) $(OCFLAGS) -noinit
 ifeq "$(FLEXLINK)" ""
   FLEXLINK_PREFIX=
 else
-  ifeq "$(wildcard $(TOPDIR)/flexdll/Makefile)" ""
+  ifeq "$(BOOTSTRAPPING_FLEXDLL)" "false"
     FLEXLINK_PREFIX=
   else
     EMPTY=

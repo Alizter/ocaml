@@ -51,24 +51,21 @@ else
 endif
 
 ifeq "$(UNIX_OR_WIN32)" "win32"
-  ocamlsrcdir := $(shell echo "$(abspath $(shell pwd)/..)" | cygpath -w -f -)
+  CSC := csc
+  ifeq "$(HOST:i686-%=i686)" "i686"
+    CSCFLAGS := /platform:x86
+  else
+    CSCFLAGS :=
+  endif
+  CSCFLAGS += /nologo /nowarn:1668
 else
-  ocamlsrcdir := $(abspath $(shell pwd)/..)
+  CSC :=
+  CSCFLAGS :=
 endif
 mkexe := $(MKEXE)
 
 ifeq "$(TOOLCHAIN)" "msvc"
 CPP := $(CPP) 2> nul
-CSC := csc
-ifeq "$(HOST)" "i686-pc-windows"
-CSCFLAGS := /platform:x86
-else
-CSCFLAGS :=
-endif
-CSCFLAGS += /nologo /nowarn:1668
-else
-CSC :=
-CSCFLAGS :=
 endif
 
 ifeq "$(WITH_OCAMLDOC)" "ocamldoc"
@@ -105,7 +102,7 @@ endif
 
 core := \
   $(run_source) run_stubs.c \
-  ocamltest_config.mli ocamltest_config.ml.in \
+  ocamltest_config.mli ocamltest_config.mlp \
   ocamltest_unix.mli ocamltest_unix.ml \
   ocamltest_stdlib.mli ocamltest_stdlib.ml \
   run_command.mli run_command.ml \
@@ -148,7 +145,7 @@ sources := $(core) $(ocaml_plugin) \
 
 ml_files := \
   $(filter %.ml, \
-    $(subst .ml.in,.ml,$(subst .mll,.ml,$(subst .mly,.ml,$(sources)))) \
+    $(subst .mlp,.ml,$(subst .mll,.ml,$(subst .mly,.ml,$(sources)))) \
   )
 
 cmo_files := $(ml_files:.ml=.cmo)
@@ -171,11 +168,11 @@ lexers := $(filter %.mll,$(sources))
 
 parsers := $(filter %.mly,$(sources))
 
-config_files := $(filter %.ml.in,$(sources))
+config_files := $(filter %.mlp,$(sources))
 
 dependencies_generated_prereqs := \
   ocamltest_unix.ml \
-  $(config_files:.ml.in=.ml) \
+  $(config_files:.mlp=.ml) \
   $(lexers:.mll=.ml) \
   $(parsers:.mly=.mli) $(parsers:.mly=.ml)
 
@@ -186,7 +183,7 @@ bytecode_modules := $(o_files) $(cmo_files)
 native_modules := $(o_files) $(cmx_files)
 
 directories := $(addprefix $(ROOTDIR)/,utils bytecomp parsing stdlib \
-                                       compilerlibs file_formats)
+                                       compilerlibs file_formats runtime)
 
 include_directories := $(addprefix -I , $(directories))
 
@@ -254,7 +251,7 @@ ocamltest_unix.ml: ocamltest_unix_$(ocamltest_unix).ml
 	echo '# 1 "$^"' > $@
 	cat $^ >> $@
 
-ocamltest_config.ml: ocamltest_config.ml.in Makefile ../Makefile.config
+ocamltest_config.ml: ocamltest_config.mlp Makefile ../Makefile.config
 	sed $(call SUBST,AFL_INSTRUMENT) \
 	    $(call SUBST,RUNTIMEI) \
 	    $(call SUBST,ARCH) \
@@ -266,13 +263,13 @@ ocamltest_config.ml: ocamltest_config.ml.in Makefile ../Makefile.config
 	    $(call SUBST_STRING,CPP) \
 	    $(call SUBST_STRING,ocamlcdefaultflags) \
 	    $(call SUBST_STRING,ocamloptdefaultflags) \
-	    $(call SUBST_STRING,ocamlsrcdir) \
 	    $(call SUBST,FLAMBDA) \
 	    $(call SUBST,FORCE_SAFE_STRING) \
 	    $(call SUBST,FLAT_FLOAT_ARRAY) \
 	    $(call SUBST,WITH_OCAMLDOC) \
 	    $(call SUBST,WITH_OCAMLDEBUG) \
 	    $(call SUBST,O) \
+	    $(call SUBST,A) \
 	    $(call SUBST,S) \
 	    $(call SUBST,NATIVE_COMPILER) \
 	    $(call SUBST,NATDYNLINK) \
@@ -318,6 +315,10 @@ clean:
 ifeq "$(COMPUTE_DEPS)" "true"
 include $(addprefix $(DEPDIR)/, $(c_files:.c=.$(D)))
 endif
+
+.PHONY: distclean
+distclean: clean
+	rm -f ocamltest_config.mlp
 
 $(DEPDIR)/%.$(D): %.c | $(DEPDIR)
 	$(DEP_CC) $(OC_CPPFLAGS) $(CPPFLAGS) $< -MT '$*.$(O)' -MF $@
