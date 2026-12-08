@@ -37,6 +37,7 @@
 #include <errno.h>
 #include <string.h>
 #include <signal.h>
+#include <wchar.h>
 #include "caml/alloc.h"
 #include "caml/address_class.h"
 #include "caml/fail.h"
@@ -48,7 +49,12 @@
 #include "caml/sys.h"
 
 #include "caml/config.h"
-#ifdef SUPPORT_DYNAMIC_LINKING
+
+#if defined(SUPPORT_DYNAMIC_LINKING) && !defined(BUILDING_LIBCAMLRUNS)
+#define WITH_DYNAMIC_LINKING
+#endif
+
+#ifdef WITH_DYNAMIC_LINKING
 #include <flexdll.h>
 #endif
 
@@ -222,7 +228,7 @@ wchar_t * caml_search_dll_in_path(struct ext_table * path, const wchar_t * name)
   return res;
 }
 
-#ifdef SUPPORT_DYNAMIC_LINKING
+#ifdef WITH_DYNAMIC_LINKING
 
 void * caml_dlopen(wchar_t * libname, int for_execution, int global)
 {
@@ -283,7 +289,7 @@ char * caml_dlerror(void)
   return "dynamic loading not supported on this platform";
 }
 
-#endif
+#endif /* WITH_DYNAMIC_LINKING */
 
 /* Proper emulation of signal(), including ctrl-C and ctrl-break */
 
@@ -896,28 +902,45 @@ CAMLexport value caml_copy_string_of_utf16(const wchar_t *s)
   return v;
 }
 
-CAMLexport wchar_t* caml_stat_strdup_to_utf16(const char *s)
+CAMLexport wchar_t *caml_stat_char_array_to_utf16(const char *s, size_t size,
+                                                  size_t *out_size)
 {
   wchar_t * ws;
   int retcode;
 
-  retcode = win_multi_byte_to_wide_char(s, -1, NULL, 0);
-  ws = caml_stat_alloc_noexc(retcode * sizeof(*ws));
-  win_multi_byte_to_wide_char(s, -1, ws, retcode);
+  retcode = win_multi_byte_to_wide_char(s, size, NULL, 0);
+  ws = caml_stat_alloc(retcode * sizeof(wchar_t));
+  win_multi_byte_to_wide_char(s, size, ws, retcode);
+  if (out_size != NULL)
+    *out_size = retcode;
 
   return ws;
 }
 
-CAMLexport caml_stat_string caml_stat_strdup_of_utf16(const wchar_t *s)
+CAMLexport wchar_t *caml_stat_strdup_to_utf16(const char *s)
+{
+  return caml_stat_char_array_to_utf16(s, -1, NULL);
+}
+
+CAMLexport caml_stat_string caml_stat_char_array_of_utf16(const wchar_t *s,
+                                                          size_t size,
+                                                          size_t *out_size)
 {
   caml_stat_string out;
   int retcode;
 
-  retcode = win_wide_char_to_multi_byte(s, -1, NULL, 0);
+  retcode = win_wide_char_to_multi_byte(s, size, NULL, 0);
   out = caml_stat_alloc(retcode);
-  win_wide_char_to_multi_byte(s, -1, out, retcode);
+  win_wide_char_to_multi_byte(s, size, out, retcode);
+  if (out_size != NULL)
+    *out_size = retcode;
 
   return out;
+}
+
+CAMLexport caml_stat_string caml_stat_strdup_of_utf16(const wchar_t *s)
+{
+  return caml_stat_char_array_of_utf16(s, -1, NULL);
 }
 
 void caml_probe_win32_version(void)
@@ -1029,4 +1052,90 @@ CAMLexport int caml_win32_isatty(int fd)
 int caml_num_rows_fd(int fd)
 {
   return -1;
+}
+
+CAMLextern char_os* caml_locate_standard_library (const wchar_t *exe_name,
+                                                  const wchar_t *stdlib_default,
+                                                  wchar_t **dirname)
+{
+  if (Is_relative_dir(stdlib_default)) {
+    LPWSTR root = NULL, basename, candidate, resolved_candidate = NULL;
+    DWORD l = MAX_PATH + 1, buf_len;
+    HANDLE h;
+
+    do {
+      buf_len = l;
+      caml_stat_free(root);
+      root = caml_stat_alloc(buf_len * sizeof(WCHAR));
+      l = GetFullPathName(exe_name, buf_len, root, &basename);
+    } while (l >= buf_len);
+    /* It should be an Impossible Thing for exe_name (which will have been the
+       result of GetModuleFileName) to be unparsable by GetFullPathName */
+    if (l == 0) {
+      caml_stat_free(root);
+      return caml_stat_wcsdup(stdlib_default);
+    }
+
+    CAMLassert(basename && basename != root && Is_separator(*(basename - 1)));
+
+    /* Make root the dirname portion */
+    *(basename - 1) = 0;
+
+    candidate =
+      caml_stat_wcsconcat(3, root, CAML_DIR_SEP, stdlib_default);
+    h =
+      CreateFile(candidate, 0,
+                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                 OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+      caml_stat_free(candidate);
+      return caml_stat_wcsdup(stdlib_default);
+    }
+
+    resolved_candidate = NULL;
+    l = MAX_PATH + 1;
+    do {
+      buf_len = l;
+      caml_stat_free(resolved_candidate);
+      resolved_candidate = caml_stat_alloc(buf_len * sizeof(WCHAR));
+      l = GetFinalPathNameByHandle(h, resolved_candidate, buf_len,
+                                   FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    } while (l >= buf_len);
+
+    if (l > 0) {
+      /* GetFinalPathNameByHandle always returns \\?\ which needs stripping. */
+      CAMLassert(l > 4 && resolved_candidate[0] == '\\'
+                       && resolved_candidate[1] == '\\'
+                       && resolved_candidate[2] == '?'
+                       && resolved_candidate[3] == '\\');
+
+      caml_stat_free(candidate);
+
+      if (l >= 8 && resolved_candidate[4] == 'U'
+                 && resolved_candidate[5] == 'N'
+                 && resolved_candidate[6] == 'C'
+                 && resolved_candidate[7] == '\\') {
+        /* NT native UNC path (\\?\UNC\foo). We change the last C to a backslash
+           (\\?\UN\\foo) and then include that altered character and the
+           original final slash to create a normal UNC path. */
+        resolved_candidate[6] = '\\';
+        candidate = caml_stat_wcsdup(resolved_candidate + 6);
+      } else {
+        /* Local device path */
+        candidate = caml_stat_wcsdup(resolved_candidate + 4);
+      }
+    }
+
+    /* It should be another Impossible Thing for l == 0 in the above. If that
+       did happen, candidate will _not_ have been freed, and we'll return the
+       path returned by GetFullPathName */
+    caml_stat_free(resolved_candidate);
+
+    if (dirname != NULL)
+      *dirname = caml_stat_wcsdup(root);
+    caml_stat_free(root);
+    return candidate;
+  } else {
+    return caml_stat_wcsdup(stdlib_default);
+  }
 }
