@@ -1,0 +1,23 @@
+diff --git a/runtime/extern.c b/runtime/extern.c
+index 9d9746ecf..58dcd261d 100644
+--- a/runtime/extern.c
++++ b/runtime/extern.c
+@@ -1103,6 +1103,18 @@ CAMLprim value caml_output_value(value vchan, value v, value flags)
+   CAMLreturn (Val_unit);
+ }
+ 
++/* boot/ocamlc from the relocatable series was built by a later 5.1 release,
++   whose compiler calls this primitive (from runtime/zstd.c) to enable
++   compression. Here caml_output_value compresses directly. */
++CAMLprim value caml_zstd_initialize(value vunit)
++{
++#ifdef HAS_ZSTD
++  return Val_true;
++#else
++  return Val_false;
++#endif
++}
++
+ CAMLprim value caml_output_value_to_bytes(value v, value flags)
+ {
+   char header[MAX_INTEXT_HEADER_SIZE];

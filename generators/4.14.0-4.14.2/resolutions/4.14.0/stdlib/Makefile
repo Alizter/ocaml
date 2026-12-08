@@ -1,0 +1,265 @@
+#**************************************************************************
+#*                                                                        *
+#*                                 OCaml                                  *
+#*                                                                        *
+#*            Xavier Leroy, projet Cristal, INRIA Rocquencourt            *
+#*                                                                        *
+#*   Copyright 1999 Institut National de Recherche en Informatique et     *
+#*     en Automatique.                                                    *
+#*                                                                        *
+#*   All rights reserved.  This file is distributed under the terms of    *
+#*   the GNU Lesser General Public License version 2.1, with the          *
+#*   special exception on linking described in the file LICENSE.          *
+#*                                                                        *
+#**************************************************************************
+
+ROOTDIR = ..
+SUBDIR_NAME = stdlib
+
+include $(ROOTDIR)/Makefile.common
+
+# There are three ways the Standard Library is compiled in bytecode:
+# 1. During coldstart
+#      - using ../boot/ocamlc which runs on ../boot/ocamlrun
+# 2. During coreall (via library),
+#      - using ../ocamlc which runs on ../boot/ocamlrun
+# 3. During coreboot (via library-cross),
+#      - using ../ocamlc which at that point runs on ../runtime/ocamlrun
+# If $(USE_BOOT_OCAMLC) is non-empty, we select case 1 and use $(BOOT_OCAMLC).
+# Otherwise, we use $(OCAMLRUN) ../ocamlc, with $(OCAMLRUN) being
+# ../boot/ocamlrun by default, but able to overridden by library-cross to
+# ../runtime/ocamlrun.
+USE_BOOT_OCAMLC ?=
+
+ifeq "$(USE_BOOT_OCAMLC)" ""
+CAMLC = $(OCAMLRUN) $(ROOTDIR)/ocamlc$(EXE)
+else
+CAMLC = $(BOOT_OCAMLC)
+endif
+COMPFLAGS=-strict-sequence -absname -w +a-4-9-41-42-44-45-48-70 \
+          -g -warn-error +A -bin-annot -nostdlib -principal \
+          -safe-string -strict-formats
+ifeq "$(FLAMBDA)" "true"
+OPTCOMPFLAGS += -O3
+endif
+OPTCOMPILER=$(ROOTDIR)/ocamlopt
+CAMLOPT=$(OCAMLRUN) $(OPTCOMPILER)
+CAMLDEP=$(BOOT_OCAMLC) -depend
+DEPFLAGS=-slash
+
+OC_CPPFLAGS += -I$(ROOTDIR)/runtime
+
+include StdlibModules
+
+OBJS=$(addsuffix .cmo,$(STDLIB_MODULES))
+NOSTDLIB= camlinternalFormatBasics.cmo camlinternalAtomic.cmo stdlib.cmo
+OTHERS=$(filter-out $(NOSTDLIB),$(OBJS))
+
+.PHONY: all
+all: stdlib.cma std_exit.cmo $(HEADER_NAME) target_$(HEADER_NAME) camlheader_ur
+
+ifeq "$(RUNTIMED)" "true"
+all: target_camlheaderd
+endif
+
+ifeq "$(INSTRUMENTED_RUNTIME)" "true"
+all: target_camlheaderi
+endif
+
+.PHONY: allopt opt.opt # allopt and opt.opt are synonyms
+allopt: stdlib.cmxa std_exit.cmx
+opt.opt: allopt
+
+.PHONY: install
+# Ensure any pre-4.13 lowercased artefacts are removed on macOS and Windows
+install::
+	stale="$(filter-out $(notdir $(wildcard stdlib__*.cmi)), \
+         $(notdir $(wildcard $(INSTALL_LIBDIR)/stdlib__*.cmi)))"; \
+  if test -n "$$stale" ; then \
+    echo "$(INSTALL_LIBDIR) contains stale stdlib artefacts"; \
+    echo "Please rm $(INSTALL_LIBDIR)/stdlib__*.cm* and re-run make install"; \
+    exit 1; \
+  fi
+
+# bigarray.mli is only installed if the legacy bigarray library is _not_ being
+# compiled (since its bigarray.mli will override ours)
+install::
+	$(call INSTALL_ITEMS, stdlib.cma std_exit.cmo *.cmi camlheader_ur, lib)
+ifeq "$(INSTALL_SOURCE_ARTIFACTS)" "true"
+	$(call INSTALL_ITEMS, \
+	  *.cmt *.cmti *.ml \
+	  $(if $(filter bigarray, $(OTHERLIBRARIES)), \
+	    $(filter-out bigarray.mli, $(wildcard *.mli)), *.mli), lib)
+endif
+	$(call INSTALL_ITEMS, $(HEADER_NAME), lib)
+
+ifeq "$(RUNTIMED)" "true"
+install::
+	$(call INSTALL_ITEM, target_camlheaderd, lib, , camlheaderd)
+endif
+
+ifeq "$(INSTRUMENTED_RUNTIME)" "true"
+install::
+	$(call INSTALL_ITEM, target_camlheaderi, lib, , camlheaderi)
+endif
+
+.PHONY: installopt
+installopt: installopt-default
+
+.PHONY: installopt-default
+# Ensure any pre-4.13 lowercased artefacts are removed on macOS and Windows
+installopt-default::
+	stale="$(filter-out $(notdir $(wildcard stdlib__*.cmx)), \
+         $(notdir $(wildcard $(INSTALL_LIBDIR)/stdlib__*.cmx)))"; \
+  if test -n "$$stale" ; then \
+    echo "$(INSTALL_LIBDIR) contains stale stdlib artefacts"; \
+    echo "Please rm $(INSTALL_LIBDIR)/stdlib__*.cmx and re-run make install"; \
+    exit 1; \
+  fi
+
+installopt-default::
+	$(call INSTALL_ITEMS, stdlib.cmxa stdlib.$(A) std_exit.$(O) *.cmx, lib)
+ifeq "$(INSTALL_MODE)" "install"
+	cd "$(INSTALL_LIBDIR)"; $(RANLIB) stdlib.$(A)
+endif
+
+ifeq "$(SHEBANGSCRIPTS)" "true"
+
+camlheader_ur: Makefile
+	echo '#!' | tr -d '\012' > $@
+
+target_camlheader%: Makefile
+	echo '#!/usr/bin/false' > $@
+
+else # Hashbang scripts not supported
+
+camlheader_ur: tmpheader.exe
+	rm -f $@.exe
+	cp $< $@
+
+target_camlheader%: tmpheader.exe
+	rm -f $@.exe
+	cp $< $@
+
+endif
+
+MANGLING = $(filter true,$(SUFFIXING))
+$(HEADER_NAME) target_$(HEADER_NAME): tmpheader.exe
+	@{ printf '$(if $(MANGLING),$(ZINC_RUNTIME_ID_HI),\000)'; \
+	   cat $^; } > $@
+
+# The mingw-w64 and MSVC versions of tmpheader.exe are linked with special flags
+# to reduce their size (considerably). In particular, the entry point is
+# overridden, which prevents the linking of crt0.
+ifeq "$(TOOLCHAIN)" "mingw"
+# mingw-w64: optimise header.o for space and remove all unused sections during
+# linking.
+header.o: OC_CFLAGS += -Os
+ifeq "$(SYSTEM)" "mingw"
+  ENTRYPOINT = _wmainCRTStartup
+else
+  ENTRYPOINT = wmainCRTStartup
+endif
+# Certainly for GCC, -nostdlib automatically adds -nostartfiles (clang's
+# documentation is not explicit on this point, but it would be unusual for clang
+# and GCC to differ). --gc-sections removes unreferenced code and data sections.
+tmpheader.exe: OC_LDFLAGS += \
+  -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-e,$(ENTRYPOINT)
+HEADERLIBS = -lkernel32
+else ifeq "$(TOOLCHAIN)" "msvc"
+# MSVC: Optimise header.obj for space. cl doesn't have an equivalent of
+# -nostdlib, however it also doesn't have default libraries in the same way as
+# GCC - the equivalent of crt0.o is linked because it provides the entry point
+# symbol, rather than by being explicitly added to the linking command line.
+# /GS- disables compilation of runtime security checks and /NOCOFFGRPINFO is an
+# undocumented linker flag which removes the debug directory from the PE+ image.
+header.obj: OC_CFLAGS += /GS- /Os
+tmpheader.exe: OC_LDFLAGS += /NOCOFFGRPINFO /subsystem:console
+HEADERLIBS = kernel32.lib
+else
+HEADERLIBS =
+endif
+
+.INTERMEDIATE: tmpheader.exe
+tmpheader.exe: header.$(O)
+	$(call MKEXE_USING_COMPILER,$@,$^ $(HEADERLIBS))
+# FIXME This is wrong - mingw could invoke strip; MSVC equivalent?
+ifneq "$(UNIX_OR_WIN32)" "win32"
+	strip $@
+endif
+
+stdlib.cma: $(OBJS)
+	$(CAMLC) -a -o $@ $^
+
+stdlib.cmxa: $(OBJS:.cmo=.cmx)
+	$(CAMLOPT) -a -o $@ $^
+
+.PHONY: distclean
+distclean: clean
+	rm -f sys.ml
+
+.PHONY: clean
+clean::
+	rm -f $(HEADER_NAME) target_$(HEADER_NAME)* camlheader_ur
+
+export AWK
+
+%.cmi: %.mli
+	$(CAMLC) $(COMPFLAGS) $(shell ./Compflags $@) -c $<
+
+# The dependency on the .mli file is in .depend (since stdlib__Foo.cmi
+# depends on stdlib__foo.mli)
+stdlib__%.cmi:
+	$(CAMLC) $(COMPFLAGS) $(shell ./Compflags $@) \
+	         -o $@ -c $(filter %.mli, $^)
+
+%.cmo: %.ml
+	$(CAMLC) $(COMPFLAGS) $(shell ./Compflags $@) -c $<
+
+# The dependency on the .ml file is in .depend (since stdlib__Foo.cmo
+# depends on stdlib__foo.ml)
+stdlib__%.cmo:
+	$(CAMLC) $(COMPFLAGS) $(shell ./Compflags $@) \
+	         -o $@ -c $(filter %.ml, $^)
+
+%.cmx: %.ml
+	$(CAMLOPT) $(COMPFLAGS) $(OPTCOMPFLAGS) $(shell ./Compflags $@) -c $<
+
+# The dependency on the .ml file is in .depend (since stdlib__Foo.cmx
+# depends on stdlib__foo.ml)
+stdlib__%.cmx:
+	$(CAMLOPT) $(COMPFLAGS) $(OPTCOMPFLAGS) $(shell ./Compflags $@) \
+	           -o $@ -c $(filter %.ml, $^)
+
+# Dependencies on the compiler
+COMPILER_DEPS=$(filter-out $(OCAMLRUN), $(CAMLC))
+$(OBJS) std_exit.cmo: $(COMPILER_DEPS)
+$(OBJS:.cmo=.cmi) std_exit.cmi: $(COMPILER_DEPS)
+$(OBJS:.cmo=.cmx) std_exit.cmx: $(OPTCOMPILER)
+
+# Dependencies on Stdlib (not tracked by ocamlc -depend)
+
+$(OTHERS) std_exit.cmo: stdlib.cmi
+$(OTHERS:.cmo=.cmi) std_exit.cmi: stdlib.cmi
+$(OBJS:.cmo=.cmx) std_exit.cmx: stdlib.cmi
+$(OTHERS:.cmo=.cmx) std_exit.cmx: stdlib.cmx
+
+clean::
+	rm -f *.cm* *.o *.obj *.a *.lib *.odoc
+	rm -rf flexdll
+
+include .depend
+
+STDLIB_NAMESPACE_MODULES = $(subst $(SPACE),|,$(STDLIB_PREFIXED_MODULES))
+
+.PHONY: depend
+depend:
+	$(CAMLDEP) $(DEPFLAGS) $(filter-out stdlib.%,$(wildcard *.mli *.ml)) \
+	  > .depend.tmp
+	$(CAMLDEP) $(DEPFLAGS) -pp "$(AWK) -f ./remove_module_aliases.awk" \
+	  stdlib.ml stdlib.mli >> .depend.tmp
+	sed -E \
+	-e 's/^(${STDLIB_NAMESPACE_MODULES})(\.[^i]*)(i?) :/\1\2\3 : \1.ml\3/' \
+	-e 's#(^| )(${STDLIB_NAMESPACE_MODULES})[.]#\1stdlib__\u\2.#' \
+	  .depend.tmp > .depend
+	rm -f .depend.tmp
