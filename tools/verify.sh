@@ -25,7 +25,7 @@ done
 flags=$(sed -n '/^build:/,/^install/p' $P/opam | grep -oE '"--(with-relative-libdir=\.\./lib/ocaml|enable-runtime-search[^"]*)"' | tr -d '"' | tr '\n' ' ')
 ./configure --prefix=$V/A $flags $EXTRA_CONFIGURE ${CC:+"CC=$CC"} -C > $V/configure.log 2>&1
 sed -n '/^build:/,/^install/p' $P/opam | grep -oE '^\s*\[make [^]]*\]' |
-  sed -E "s/.*\[make ?//; s/\]\$//; s/\"//g; s/-j%\{jobs\}%/-j${JOBS:-16}/" > $V/steps
+  sed -E "s/.*\[make ?//; s/\]\$//; s/-j%\{jobs\}%/-j${JOBS:-16}/; s/ ?\{[^}]*\}//g; s/\"//g" > $V/steps
 while read -r t; do make $t >> $V/make.log 2>&1; done < $V/steps
 make install > $V/install.log 2>&1
 mv $V/A $V/B

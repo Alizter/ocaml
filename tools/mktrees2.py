@@ -119,8 +119,8 @@ def build(ocaml, cache, root, version):
     extra_notes = notes(version, mm)
     if extra_notes:
         msg += "\n" + extra_notes + "\n"
-    env = dict(os.environ, GIT_AUTHOR_DATE="2026-12-09T00:00:00Z",
-               GIT_COMMITTER_DATE="2026-12-09T00:00:00Z")
+    env = dict(os.environ, GIT_AUTHOR_DATE="2026-12-08T12:00:00Z",
+               GIT_COMMITTER_DATE="2026-12-08T12:00:00Z")
     commit = subprocess.run(["git", "-C", ocaml, "commit-tree", tree, "-p", parent],
                             input=msg.encode(), capture_output=True, env=env,
                             check=True).stdout.decode().strip()

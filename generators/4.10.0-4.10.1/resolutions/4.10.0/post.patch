@@ -1,0 +1,27 @@
+diff --git a/Makefile.common b/Makefile.common
+index 55f20406d3..70d41beaf5 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -424,10 +424,6 @@ endif # ifeq "$(wildcard $(ROOTDIR)/flexlink.opt$(EXE))" ""
+   ocamlopt_cmd = $(FLEXLINK_ENV) $(ocamlopt)
+ endif # ifeq "$(BOOTSTRAPPING_FLEXDLL)" "false"
+ 
+-OPTCOMPFLAGS=
+-ifeq "$(FUNCTION_SECTIONS)" "true"
+-OPTCOMPFLAGS += -function-sections
+-endif
+ # By default, request ocamllex to be quiet
+ OCAMLLEX_FLAGS ?= -q
+ 
+--- a/tools/Makefile
++++ b/tools/Makefile
+@@ -33,9 +33,6 @@
+ # the shell.
+ override installed_tools := ocamldep ocamlprof ocamlcp \
+                    ocamlmktop ocamlmklib ocamlobjinfo
+-ifeq "$(NATIVE_COMPILER)" "true"
+-override installed_tools += ocamloptp
+-endif
+ 
+ install_files :=
+ define byte2native
