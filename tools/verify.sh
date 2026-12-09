@@ -23,7 +23,7 @@ for p in $(sed -n 's/^patches: \[\(.*\)\]/\1/p' $P/opam | tr -d '"'); do
 done
 [ -n "$tip" ] && for f in ocamlc ocamllex; do git -C $S/ocaml show $tip:boot/$f > boot/$f; done
 flags=$(sed -n '/^build:/,/^install/p' $P/opam | grep -oE '"--(with-relative-libdir=\.\./lib/ocaml|enable-runtime-search[^"]*)"' | tr -d '"' | tr '\n' ' ')
-./configure --prefix=$V/A $flags ${CC:+"CC=$CC"} -C > $V/configure.log 2>&1
+./configure --prefix=$V/A $flags $EXTRA_CONFIGURE ${CC:+"CC=$CC"} -C > $V/configure.log 2>&1
 sed -n '/^build:/,/^install/p' $P/opam | grep -oE '^\s*\[make [^]]*\]' |
   sed -E "s/.*\[make ?//; s/\]\$//; s/\"//g; s/-j%\{jobs\}%/-j${JOBS:-16}/" > $V/steps
 while read -r t; do make $t >> $V/make.log 2>&1; done < $V/steps
@@ -48,3 +48,5 @@ ck byte-tools sh -c 'ocamlc.byte -version && ocamldep.byte -version'
 echo 'let () = print_endline "plugin"' > plugin.ml
 echo 'let () = Dynlink.loadfile (Dynlink.adapt_filename "plugin.cmo")' > main.ml
 ck dynlink-native sh -c 'ocamlopt -shared plugin.ml -o plugin.cmxs && ocamlopt -I +dynlink dynlink.cmxa main.ml -o dn && ./dn'
+echo "  toplevel names: $(head -c 300 $B/bin/ocaml | strings | grep -m1 -o 'ocamlrun[-0-9a-z]*'); installed: $(ls $B/bin | grep -E '^ocamlrun-' | tr '\n' ' ')"
+if [ "${CLEAN:-}" = 1 ]; then cd $S && rm -rf "$V"; fi
