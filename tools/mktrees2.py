@@ -22,7 +22,8 @@ import backwards  # noqa: E402
 
 run = backwards.run
 EXTRA_SERIES_PATHS = ["tools/opam", "testsuite/tools", "testsuite/in_prefix",
-                      "testsuite/Makefile", ":!testsuite/tools/toolchain.ml.in"]
+                      "testsuite/Makefile", "testsuite/lib",
+                      ":!testsuite/tools/toolchain.ml.in"]
 
 
 def fix_zstd_libs(wt):
@@ -39,8 +40,11 @@ def fix_zstd_libs(wt):
     open(path, "w").write(ac)
 
 
-def notes(version, mm):
+def notes(version, mm, upstream_patches=()):
     n = []
+    if mm in [(4, 8), (4, 9), (4, 10)]:
+        n.append("It also includes the patches opam-repository applied to this "
+                 "release: " + ", ".join(upstream_patches) + ".")
     if mm in [(4, 11), (4, 12)]:
         n.append("It also includes upstream's alt-signal-stack fix (dd28ac0cf), "
                  "which opam-repository\napplies to this release and the series "
@@ -116,7 +120,7 @@ def build(ocaml, cache, root, version):
            f"boot/ocamlc and boot/ocamllex here are the series' (a development "
            f"build); the next\ncommit replaces them with ones bootstrapped from "
            f"this tree.\n")
-    extra_notes = notes(version, mm)
+    extra_notes = notes(version, mm, [p for p in patches if p != "relocatable.patch"])
     if extra_notes:
         msg += "\n" + extra_notes + "\n"
     env = dict(os.environ, GIT_AUTHOR_DATE="2026-12-08T12:00:00Z",

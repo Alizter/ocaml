@@ -7,6 +7,7 @@ R=$1 v=$2
 S=/tmp/nix-shell.8y74df/claude-1000/-home-ali-dune2/ac273ea4-de16-4da7-8723-273c3bacdbef/scratchpad
 P=$R/packages/ocaml-base-compiler/ocaml-base-compiler.$v+dune
 grep -q "^url {" $P/opam || P=$R/packages/ocaml-compiler/ocaml-compiler.$v+dune
+[ "${VARIANT:-}" = 1 ] && P=$R/packages/ocaml-variants/ocaml-variants.$v+options+dune
 url=$(sed -n '/^url {/,/^}/s/.*src: "\(.*\)"/\1/p' $P/opam)
 tip=$(grep -o 'dra27/ocaml/[0-9a-f]*/boot/ocamlc' $P/opam | cut -d/ -f3)
 tarball=$S/gencache/$(printf %s "$url" | sha256sum | cut -d' ' -f1)

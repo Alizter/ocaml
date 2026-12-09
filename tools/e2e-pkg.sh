@@ -6,7 +6,7 @@
 # the dune cache.
 set -u
 S=/tmp/nix-shell.8y74df/claude-1000/-home-ali-dune2/ac273ea4-de16-4da7-8723-273c3bacdbef/scratchpad
-DUNE=/home/ali/dune2/_build/install/default/bin/dune
+DUNE=${DUNE:-/home/ali/dune2/_build/install/default/bin/dune}
 export XDG_CACHE_HOME=$S/xdg-cache
 for v in "$@"; do
   a=$S/e2e-pkg/$v/a b=$S/e2e-pkg/$v/b log=$S/e2e-pkg/$v.log
